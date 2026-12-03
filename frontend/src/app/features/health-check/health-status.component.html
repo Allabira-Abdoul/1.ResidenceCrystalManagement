@@ -1,0 +1,15 @@
+@if (healthResponse(); as response) {
+      @if (response.success) {
+        <div class="status-card">
+          <p><strong>Message:</strong> {{ response.message }}</p>
+          <p><strong>Status:</strong> {{ response.data.status }}</p>
+          <p><strong>Environment:</strong> {{ response.data.environment }}</p>
+          <p><strong>Uptime:</strong> {{ response.data.uptime | number:'1.0-2' }}s</p>
+          <p><strong>Checked at:</strong> {{ response.data.timestamp | date:'medium' }}</p>
+        </div>
+      } @else {
+        <p class="error">API reported failure: {{ response.message }}</p>
+      }
+    } @else {
+      <p>Checking endpoint status...</p>
+    }
