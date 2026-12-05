@@ -1,9 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { HealthStatusComponent } from './features/health-check/health-status.component';
+import { HealthCheckComponent } from './features/health-check/health-check.component';
 
 @Component({
-  imports: [RouterOutlet, HealthStatusComponent],
+  imports: [RouterOutlet, HealthCheckComponent],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
