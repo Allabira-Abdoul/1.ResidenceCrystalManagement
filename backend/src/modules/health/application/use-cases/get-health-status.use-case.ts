@@ -7,7 +7,7 @@ export class GetHealthStatusUseCase implements GetHealthStatusPort {
 
   async execute(): Promise<HealthStatus> {
     return {
-      status: 'healthy',
+      status: 'healthys',
       ...this.healthProvider.getRuntimeInfo(),
     };
   }

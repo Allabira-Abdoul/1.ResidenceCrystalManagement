@@ -5,5 +5,5 @@ export interface RuntimeHealthInfo {
 }
 
 export interface HealthStatus extends RuntimeHealthInfo {
-  status: 'healthy';
+  status: 'healthys';
 }
