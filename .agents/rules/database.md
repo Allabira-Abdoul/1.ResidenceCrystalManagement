@@ -13,8 +13,8 @@ description: "Database design, PostgreSQL integrity and migration rules."
 4. Never modify migrations already applied to shared environments.
 5. Use explicit foreign keys and deletion policies.
 6. Add indexes for frequently queried columns and relationships.
-7. Use NUMERIC and Prisma Decimal for monetary values.
-8. Use DATE for accommodation booking dates.
+7. Use NUMERIC without decimal places and Prisma Decimal without decimal places for monetary values.
+8. Use DATE for unit booking dates.
 9. Use UTC timestamps for event records.
 10. Use database transactions for multi-step financial and reservation operations.
 11. Never use application-only validation as a substitute for database integrity.

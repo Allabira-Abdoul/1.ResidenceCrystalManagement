@@ -1,8 +1,7 @@
-
 ---
 trigger: glob
 globs: "backend/**/*.ts, backend/**/*.json, backend/prisma/**"
-description: "Enforces backend engineering standards, Express.js architecture, TypeScript practices, database access, API design, and security."
+description: "Enforces backend engineering standards, Hexagonal Architecture, TypeScript practices, Prisma database access, API design, and security."
 ---
 
 # Residence Crystal — Backend Engineering Rules
@@ -12,7 +11,7 @@ description: "Enforces backend engineering standards, Express.js architecture, T
 Use:
 
 - Node.js.
-- Express.js.
+- Express.js 5.
 - TypeScript.
 - PostgreSQL.
 - Prisma ORM.
@@ -22,126 +21,217 @@ Use:
 - Pino.
 - Helmet.
 - Argon2id.
+- Express Session for server-side session management.
 
 Use strict TypeScript configuration.
 
 Use compatible, supported stable dependency versions.
 
-Do not introduce alternative frameworks, ORMs, or database technologies without approval.
+Prefer the dependencies already defined in `backend/package.json`.
 
-## 2. Backend Structure
+Do not introduce alternative frameworks, ORMs, database technologies, or unnecessary dependencies without approval.
 
-Organize backend functionality by business module.
+## 2. Backend Architecture
 
-Recommended structure:
+Follow a **Modular Monolith with Hexagonal Architecture (Ports and Adapters)**.
 
-backend/src/
-├── app.ts
-├── server.ts
-├── config/
-├── common/
-│   ├── errors/
-│   ├── middleware/
-│   ├── types/
-│   └── utils/
-├── infrastructure/
-│   ├── database/
-│   ├── logging/
-│   └── security/
-└── modules/
-    ├── auth/
-    ├── users/
-    ├── properties/
-    ├── units/
-    ├── guests/
-    ├── reservations/
-    ├── payments/
-    ├── expenses/
-    ├── cashbook/
-    ├── reports/
-    ├── maintenance/
-    ├── audit/
-    └── dashboard/
+Organize functionality by business module.
 
-Each module should contain only the layers it needs.
+The existing structure is:
 
-A typical module may contain:
+backend/
+├── prisma/
+│   ├── migrations/
+│   ├── schema.prisma
+│   └── seed.ts
+├── src/
+│   ├── app.ts
+│   ├── server.ts
+│   ├── config/
+│   │   ├── database.ts
+│   │   └── env.ts
+│   ├── infrastructure/
+│   │   ├── logging/
+│   │   └── security/
+│   ├── modules/
+│   │   ├── audit/
+│   │   ├── auth/
+│   │   ├── cashbook/
+│   │   ├── dashboard/
+│   │   ├── expenses/
+│   │   ├── guests/
+│   │   ├── health/
+│   │   ├── maintenance/
+│   │   ├── payments/
+│   │   ├── properties/
+│   │   ├── reports/
+│   │   ├── reservations/
+│   │   ├── units/
+│   │   └── users/
+│   ├── shared/
+│   │   ├── errors/
+│   │   ├── middleware/
+│   │   ├── types/
+│   │   └── utils/
+│   └── tests/
+└── package.json
 
-- module.routes.ts
-- module.controller.ts
-- module.service.ts
-- module.repository.ts
-- module.schema.ts
-- module.types.ts
-- module.test.ts
+Do not replace this structure with a conventional layered architecture.
+
+Each business module follows this organization:
+
+module/
+├── adapters/
+│   ├── inbound/
+│   └── outbound/
+├── application/
+│   ├── use-cases/
+│   └── service.ts
+├── domain/
+└── ports/
+    ├── inbound/
+    └── outbound/
+
+Each module should contain only the files and layers it needs.
 
 Avoid creating empty or unnecessary files merely to conform to a template.
 
-## 3. Layer Responsibilities
+## 3. Hexagonal Architecture Responsibilities
 
-### Routes
-- Define HTTP endpoints.
-- Attach authentication middleware.
-- Attach authorization middleware.
-- Attach request validation.
-- Connect endpoints to controllers.
+### Domain
 
-### Controllers
-- Extract validated request information.
-- Call application services.
-- Set HTTP status codes.
-- Return standardized responses.
+- Contains core business entities, value objects, domain types, and business rules.
+- Defines domain invariants independently of infrastructure.
+- Must not depend on Express, Prisma, or other infrastructure frameworks.
+- Must not contain HTTP-specific or database-specific implementation details.
 
-Controllers must not contain business logic or execute Prisma queries directly.
+### Application
 
-### Services
-- Implement business use cases.
-- Enforce business invariants.
-- Coordinate operations between modules.
-- Control transaction boundaries.
-- Translate domain failures into meaningful application errors.
+- Implements application services and business use cases.
+- Coordinates domain operations.
+- Enforces application-level business rules.
+- Defines transaction boundaries where appropriate.
+- Depends on domain objects and ports, not infrastructure implementations.
 
-Services must not depend on Express request or response objects.
+Use `application/use-cases/` for individual application operations.
 
-### Repositories
-- Encapsulate database access.
-- Execute Prisma queries.
-- Handle persistence-specific operations.
-- Avoid embedding unrelated business workflows.
+Use `application/service.ts` to expose or coordinate the relevant application functionality.
 
-### Schemas
-- Define Zod request validation.
-- Validate body, parameters and query strings.
-- Reject malformed or unexpected input.
+### Inbound Ports
 
-## 4. TypeScript Standards
+- Define the operations the application exposes.
+- Establish contracts for application use cases.
+- Must not depend on Express-specific request or response objects.
 
-- Enable strict mode.
-- Avoid any.
+### Outbound Ports
+
+- Define contracts for external dependencies required by the application.
+- Include persistence and other infrastructure requirements.
+- Must be independent of their concrete implementations.
+
+### Inbound Adapters
+
+- Handle incoming HTTP requests through Express.
+- Implement controllers and route registration.
+- Extract and validate request information.
+- Invoke application services or inbound ports.
+- Translate application results into HTTP responses.
+- Attach authentication, authorization, and validation middleware.
+
+HTTP-specific logic must remain inside inbound adapters or shared middleware.
+
+### Outbound Adapters
+
+- Implement outbound ports.
+- Handle Prisma database operations and other external integrations.
+- Translate persistence-specific results into application-compatible objects.
+- Keep infrastructure implementation details outside the domain and application layers.
+
+Prisma queries must not be executed directly inside controllers, domain entities, or application use cases.
+
+### Configuration
+
+`src/config/` is responsible for application configuration.
+
+- `database.ts`: Centralized Prisma Client initialization and database configuration.
+- `env.ts`: Environment variable validation and typed application configuration.
+
+### Infrastructure
+
+`src/infrastructure/` contains cross-cutting infrastructure implementations.
+
+- `logging/`: Pino configuration and logging utilities.
+- `security/`: Shared security configuration and infrastructure.
+
+### Shared
+
+`src/shared/` contains reusable application-wide components.
+
+- `errors/`: Typed application and domain errors.
+- `middleware/`: Reusable Express middleware.
+- `types/`: Shared TypeScript types.
+- `utils/`: General-purpose utilities.
+
+Do not put business-module-specific logic inside `shared/`.
+
+## 4. Dependency Rules
+
+Maintain the following dependency direction:
+
+Inbound Adapters → Inbound Ports → Application → Domain
+
+Application → Outbound Ports
+
+Outbound Adapters → Outbound Ports
+
+Application composition connects outbound adapter implementations to the corresponding application ports.
+
+Rules:
+
+- Domain must remain independent of infrastructure.
+- Application must not import Express or Prisma.
+- Inbound adapters must not implement business logic.
+- Outbound adapters must not contain unrelated business workflows.
+- Infrastructure must not introduce circular dependencies between modules.
+- Modules must communicate through well-defined application interfaces or ports.
+- Avoid direct dependencies between unrelated business modules.
+
+## 5. TypeScript Standards
+
+- Enable strict TypeScript configuration.
+- Avoid `any`.
+- Use `unknown` when handling untrusted data.
 - Use explicit return types for important public functions.
-- Prefer unknown over any when handling untrusted data.
-- Use type inference where it improves readability.
+- Prefer type inference where it improves readability.
 - Avoid unnecessary type assertions.
 - Do not use non-null assertions to conceal unsafe assumptions.
 - Use discriminated unions where appropriate.
 - Keep domain types separate from transport and persistence types.
+- Define interfaces for application ports.
+- Never use TypeScript types as a substitute for runtime validation.
 
-Never use TypeScript types as a substitute for runtime validation.
+## 6. API Standards
 
-## 5. API Standards
+Use the existing Express application entry point:
 
-Use:
+- `src/app.ts`: Express application configuration and middleware registration.
+- `src/server.ts`: HTTP server startup and shutdown.
 
-/api/v1/
+Use the API prefix:
+
+`/api/v1/`
 
 Follow REST conventions.
 
 Use:
+
 - GET for resource retrieval.
 - POST for resource creation and actions where appropriate.
 - PATCH for partial updates.
 - PUT for full replacement where appropriate.
 - DELETE for deletion when permitted by business rules.
+
+Implement HTTP routes through module inbound adapters.
 
 Use appropriate HTTP status codes.
 
@@ -164,9 +254,10 @@ Standard error response:
   }
 }
 
-Implement centralized error middleware.
+Implement centralized error handling through shared middleware.
 
 Never expose:
+
 - Stack traces.
 - Database connection strings.
 - SQL internals.
@@ -174,13 +265,14 @@ Never expose:
 - Session secrets.
 - Internal infrastructure information.
 
-Maintain OpenAPI documentation.
+Maintain OpenAPI documentation for API contracts.
 
-## 6. Request Validation
+## 7. Request Validation
 
 Use Zod for all untrusted request inputs.
 
 Validate:
+
 - Request bodies.
 - Route parameters.
 - Query parameters.
@@ -190,26 +282,30 @@ Validate:
 - Identifiers.
 - File metadata where applicable.
 
+Validation should occur in inbound adapters or reusable shared middleware before application operations execute.
+
 Never assume frontend validation is sufficient.
 
 Reject invalid input before executing business operations.
 
 Avoid silently coercing ambiguous user input.
 
-## 7. Database Access
+## 8. Database Access
 
-Use Prisma as the default persistence layer.
+Use PostgreSQL and Prisma as the persistence layer.
 
 Rules:
 
-- Keep Prisma Client initialization centralized.
-- Use repositories for database operations.
+- Centralize Prisma Client initialization in `src/config/database.ts`.
+- Implement database access through outbound adapters.
+- Use outbound ports to define persistence contracts.
+- Use Prisma Migrate for schema changes.
 - Use transactions for multi-step operations.
 - Avoid N+1 queries.
 - Select only required fields.
 - Use appropriate indexes.
 - Avoid unbounded queries.
-- Use pagination for large collections.
+- Implement pagination for large collections.
 - Handle database errors centrally.
 - Use parameterized raw SQL when necessary.
 
@@ -217,13 +313,15 @@ Never concatenate untrusted input into SQL statements.
 
 Never use destructive database operations to resolve ordinary application errors.
 
-## 8. Authentication and Authorization
+## 9. Authentication and Authorization
 
-Use secure HTTP-only session cookies.
+Implement authentication and authorization through the `auth` module.
 
 Use:
+
 - Argon2id for password hashing.
-- Server-side session management.
+- Express Session for server-side session management.
+- Secure HTTP-only session cookies.
 - Appropriate session expiration.
 - Session invalidation on logout.
 - CSRF protection for state-changing requests.
@@ -232,7 +330,7 @@ Use:
 
 Implement authorization on the backend.
 
-Use roles and permissions rather than hardcoding access rules throughout controllers.
+Use roles and permissions rather than hardcoding access rules throughout inbound adapters.
 
 Validate organization ownership for every organization-scoped operation.
 
@@ -240,13 +338,13 @@ Never trust organization IDs, user IDs, roles, or permissions supplied directly 
 
 Do not store authentication tokens in localStorage.
 
-## 9. Reservation Integrity
+## 10. Reservation Integrity
 
 Use half-open date intervals:
 
-[check_in, check_out)
+`[check_in, check_out)`
 
-A reservation occupies the accommodation from check-in up to, but not including, checkout.
+A reservation occupies the unit from check-in up to, but not including, checkout.
 
 Implement conflict detection for:
 
@@ -264,9 +362,9 @@ Do not automatically convert unsuccessful reservation attempts into confirmed bo
 
 Add automated tests for concurrent booking attempts.
 
-## 10. Financial Integrity
+## 11. Financial Integrity
 
-Use Prisma Decimal and PostgreSQL NUMERIC for monetary values.
+Use Prisma Decimal and PostgreSQL NUMERIC without decimal places for monetary values.
 
 Never use JavaScript Number arithmetic as the authoritative monetary calculation mechanism.
 
@@ -275,6 +373,7 @@ Keep reservations and payments separate.
 Support multiple payments for one reservation.
 
 Record:
+
 - Amount.
 - Currency.
 - Payment method.
@@ -295,10 +394,11 @@ Calculate outstanding balances from authoritative financial records.
 
 Never trust a balance supplied by the frontend.
 
-## 11. Dates and Timezones
+## 12. Dates and Timezones
 
 Use:
-- DATE for accommodation booking dates.
+
+- DATE for unit booking dates.
 - UTC timestamps for event records.
 - Africa/Douala as the default business timezone.
 
@@ -310,11 +410,16 @@ Ensure daily, weekly, monthly and yearly reports use the correct business timezo
 
 Weekly periods begin Monday and end Sunday.
 
-## 12. Logging and Error Handling
+## 13. Logging and Error Handling
 
 Use Pino for structured logging.
 
+Centralize logging configuration in:
+
+`src/infrastructure/logging/`
+
 Include useful contextual fields:
+
 - Request ID.
 - Operation.
 - Relevant entity identifier.
@@ -322,6 +427,7 @@ Include useful contextual fields:
 - Error classification.
 
 Never log:
+
 - Plaintext passwords.
 - Session secrets.
 - Authentication cookies.
@@ -331,11 +437,12 @@ Use typed application errors.
 
 Handle unexpected exceptions through centralized error middleware.
 
-## 13. Security
+## 14. Security
 
 Use:
+
 - Helmet.
-- Secure cookies.
+- Secure session cookies.
 - CSRF protection.
 - Rate limiting.
 - Zod validation.
@@ -353,13 +460,21 @@ Validate uploaded files if file uploads are introduced.
 
 Never commit secrets.
 
-## 14. Testing
+## 15. Testing
 
 Use Vitest and Supertest.
 
+Organize tests within:
+
+`src/tests/`
+
+Tests may also be colocated with individual modules when appropriate.
+
 Write tests for:
-- Services.
-- Repositories where useful.
+
+- Domain business rules.
+- Application services and use cases.
+- Outbound adapters where useful.
 - API endpoints.
 - Validation.
 - Authentication.
@@ -377,28 +492,35 @@ Never execute destructive test setup against production.
 
 Every fixed business-logic defect should have a regression test.
 
-## 15. Operational Requirements
+## 16. Operational Requirements
 
-- Validate environment variables at startup.
-- Implement health endpoints.
-- Support graceful shutdown.
+- Validate environment variables at startup through `src/config/env.ts`.
+- Implement health endpoints through the existing `health` module.
+- Keep Express application configuration in `src/app.ts`.
+- Keep HTTP server startup in `src/server.ts`.
+- Implement graceful shutdown.
 - Close database connections cleanly.
-- Use structured logs.
+- Use structured logs through Pino.
 - Keep application configuration environment-specific.
 - Never expose PostgreSQL directly to the public internet.
 - Use a non-root operating-system user to run the application.
 
-## 16. Completion Criteria
+## 17. Completion Criteria
 
 A backend task is not complete until:
 
-1. Business logic is implemented.
-2. Input validation exists.
-3. Authorization is enforced.
-4. Database integrity is preserved.
-5. Automated tests are added.
-6. TypeScript compilation succeeds.
-7. Relevant linting checks pass.
-8. API documentation is updated when necessary.
+1. The correct business module is used.
+2. The existing Hexagonal Architecture is respected.
+3. Domain and application responsibilities are separated.
+4. Required ports and adapters are implemented.
+5. Input validation exists.
+6. Authorization is enforced.
+7. Database integrity is preserved.
+8. Automated tests are added.
+9. TypeScript compilation succeeds.
+10. Relevant linting checks pass.
+11. API documentation is updated when necessary.
+
+Do not introduce unnecessary architectural layers, duplicate existing abstractions, or reorganize the backend without approval.
 
 Do not claim that checks passed without executing them.

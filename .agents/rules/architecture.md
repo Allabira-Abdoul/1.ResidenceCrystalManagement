@@ -1,4 +1,3 @@
-
 ---
 trigger: always_on
 description: "Enforces Residence Crystal system architecture, module boundaries, design principles, and architectural decision-making."
@@ -11,17 +10,16 @@ description: "Enforces Residence Crystal system architecture, module boundaries,
 Maintain a modular, maintainable, secure, and extensible property management system.
 
 The architecture must support:
-- Property and accommodation management.
+- Property and unit management.
 - Guest management.
 - Reservation and availability management.
 - Payment and refund management.
 - Expense and cashbook management.
 - Financial reporting.
-- Maintenance tracking.
 - User management and authorization.
 - Audit logging.
 
-The initial deployment targets a single property-management business, but the data model should support future multi-organization SaaS operation.
+The initial deployment targets a single property-management business, but the data model should support future multi-property SaaS operation.
 
 Prioritize business correctness, maintainability, data integrity, and security over unnecessary architectural complexity.
 
@@ -89,45 +87,61 @@ Never rely exclusively on frontend validation to protect business data.
 
 ## 4. Backend Architectural Principles
 
-Use layered architecture within domain-oriented modules.
+Use feature-based modular architecture with Hexagonal Architecture (Ports and Adapters) within each domain-oriented module.
 
-Recommended layers:
+Keep the existing module structure and organize responsibilities around:
 
-1. Presentation: routes, controllers, middleware.
-2. Application: use cases and orchestration.
-3. Domain: entities, business rules, domain policies.
-4. Infrastructure: repositories, database access, external integrations.
+1. Presentation: inbound adapters, routes, controllers and middleware.
+2. Application: use cases, services and orchestration.
+3. Domain: entities, business rules and domain policies.
+4. Infrastructure: outbound adapters, repositories, database access and external integrations.
+5. Ports: inbound and outbound interfaces defining module boundaries.
 
 Keep modules cohesive and avoid unnecessary coupling.
 
+Dependencies must point inward, toward the domain. Application logic must depend on abstractions rather than infrastructure implementations.
+
 A module must not directly manipulate another module's database tables through its own repository.
 
-Cross-module operations should use clearly defined service interfaces or application-level orchestration.
+Cross-module operations should use clearly defined service interfaces, ports or application-level orchestration.
 
 Avoid circular dependencies.
 
 Do not place business logic in Express controllers.
 
-Do not expose Express request and response objects to domain logic.
+Do not expose Express request and response objects to application or domain logic.
 
 ## 5. Frontend Architectural Principles
 
-Use Angular standalone components and feature-based architecture.
+Use Angular standalone components and feature-based architecture with Hexagonal Architecture (Ports and Adapters) within each business feature.
 
-Organize the frontend into:
+Preserve the existing frontend structure:
 
 - core/: application-wide infrastructure.
 - shared/: reusable presentation components and utilities.
 - layout/: application layouts.
 - features/: business functionality.
 
+Within each feature, separate responsibilities into:
+
+1. Presentation: pages, components and UI state (inbound adapters).
+2. Application: use cases and application services.
+3. Domain: business models, rules and domain services.
+4. Infrastructure: API clients and external integrations (outbound adapters).
+5. Ports: inbound and outbound interfaces defining feature boundaries.
+
 Use:
 - Lazy-loaded feature routes.
-- Typed API services.
+- Typed API services and DTOs.
 - Reactive Forms.
 - Angular Signals where appropriate.
 - Functional route guards and HTTP interceptors.
+- Angular dependency injection to connect ports and adapters.
 - Reusable UI components.
+
+Keep domain and application logic independent of Angular and infrastructure implementations.
+
+Features must communicate through clearly defined interfaces rather than accessing each other's internal implementations.
 
 Keep presentation concerns separate from API and business concerns.
 
@@ -166,23 +180,23 @@ Database design must prioritize:
 - Financial precision.
 - Auditable records.
 
-Use PostgreSQL NUMERIC for monetary values and Prisma Decimal in TypeScript.
+Use PostgreSQL NUMERIC without decimal places for monetary values and Prisma Decimal without decimal places in TypeScript.
 
-Use DATE for accommodation check-in and checkout dates.
+Use DATE for unit check-in and checkout dates.
 
 Use UTC timestamps for events and audit records.
 
 Use explicit deletion policies. Financial and audit records must not be silently deleted.
 
-## 8. Multi-Organization Readiness
+## 8. Multi-Property Readiness
 
-Introduce an Organization entity.
+Introduce a Property entity.
 
-Business records must have a clearly defined organizational ownership boundary.
+Business records must have a clearly defined property ownership boundary.
 
-Enforce organization-level access on the backend.
+Enforce property-level access on the backend.
 
-Never rely on a frontend organization selector to determine data access.
+Never rely on a frontend property selector to determine data access.
 
 Avoid unnecessary multi-tenancy complexity in the MVP.
 
@@ -235,7 +249,7 @@ Use decimal-safe arithmetic.
 
 Weekly reporting uses Monday through Sunday.
 
-Allocate accommodation revenue to the date on which each occupied night starts.
+Allocate unit revenue to the date on which each occupied night starts.
 
 Recognize expenses on their actual payment date.
 
@@ -257,7 +271,7 @@ Use:
 - Rate limiting.
 - HTTPS in production.
 
-Never trust client-provided user IDs, organization IDs, role names, or permission claims without validating them against the authenticated session and authorized database records.
+Never trust client-provided user IDs, property IDs, role names, or permission claims without validating them against the authenticated session and authorized database records.
 
 ## 11. Architectural Decision-Making
 
