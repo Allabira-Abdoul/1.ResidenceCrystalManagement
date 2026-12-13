@@ -1,6 +1,9 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import { createHealthRouter } from './modules/health/adapters/inbound/health.controller';
+import { createHealthService } from './modules/health/application/service';
+import { SystemHealthAdapter } from './modules/health/adapters/outbound/system-health.adapter';
 
 const app = express();
 
@@ -19,19 +22,9 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Health check endpoint
-app.get('/api/v1/health', (_req, res) => {
-  res.status(200).json({
-    success: true,
-    message: 'Residence Crystal API is running',
-    data: {
-      status: 'healthy',
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-      environment: process.env.NODE_ENV || 'development',
-    },
-  });
-});
+// Health module composition and HTTP route
+const healthService = createHealthService(new SystemHealthAdapter());
+app.use('/api/v1/health', createHealthRouter(healthService));
 
 // 404 handler
 app.use((_req, res) => {
