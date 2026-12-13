@@ -16,6 +16,7 @@ interface HealthApiResponse {
 
 export class HealthHttpAdapter implements HealthCheckGatewayPort {
   private readonly endpoint = 'https://1residencecrystalmanagement.vercel.app/api/v1/health';
+  // private readonly endpoint = 'http://localhost:3000/api/v1/health';
 
   constructor(private readonly http: HttpClient) {}
 
