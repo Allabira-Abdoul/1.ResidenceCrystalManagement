@@ -1,7 +1,6 @@
-
 ---
 name: code-review
-description: "Review Residence Crystal code changes for correctness, security, business-rule compliance, architecture, maintainability, performance, and test coverage. Use before merging changes or when asked to audit code."
+description: "Review Residence Crystal code changes for correctness, security, business-rule compliance, per-module Hexagonal Architecture, maintainability, performance, and test coverage. Use before merging changes or when asked to audit code."
 ---
 
 # Code Review Skill
@@ -59,20 +58,37 @@ Do not modify files during a review unless explicitly asked to perform the fixes
 
 ## 4. Architectural Review
 
-Verify:
+Verify that both applications use per-module Hexagonal Architecture within the modular monolith.
 
-- The implementation follows modular monolith architecture.
-- Frontend and backend responsibilities are separated.
-- Controllers do not contain business logic.
-- Services do not depend on Express request/response objects.
-- Repositories encapsulate database operations.
-- Angular components are not overloaded.
-- API communication uses typed services.
-- Cross-module dependencies are justified.
-- No unnecessary abstractions or dependencies were introduced.
-- Existing architectural decisions are respected.
+### Shared Architecture
+- Business modules have clear ownership and cohesive responsibilities.
+- Dependencies point inward towards domain and application logic.
+- Domain and application code do not depend on infrastructure frameworks.
+- Inbound and outbound ports describe module boundaries explicitly.
+- Adapters translate between external technologies and application contracts.
+- Dependency injection and module composition bind ports to adapters.
+- Cross-module communication uses exposed application contracts, not internal implementations.
+- No circular dependencies or unjustified abstractions exist.
 
-Identify circular dependencies and unnecessary coupling.
+### Backend
+- Each module separates domain, application/use cases, ports and adapters.
+- HTTP routes and controllers are inbound adapters.
+- Controllers translate HTTP requests and responses; they do not contain business logic.
+- Application use cases depend on ports, not Express or Prisma.
+- Prisma and database queries are confined to outbound persistence adapters.
+- Persistence adapters implement outbound ports and map persistence models where required.
+- Module composition explicitly registers dependencies.
+
+### Frontend
+- Each feature separates domain, application/use cases, ports and adapters.
+- Angular pages and components are inbound presentation adapters.
+- Pages and components invoke feature capabilities through inbound ports; they do not make HTTP requests directly.
+- Angular HttpClient is confined to outbound HTTP adapters.
+- HTTP adapters implement outbound ports and translate API responses into application/domain types where required.
+- Feature providers bind ports to implementations through Angular dependency injection.
+- Domain and application code do not depend on Angular components or HTTP libraries.
+
+Identify circular dependencies, direct infrastructure access, and unnecessary coupling.
 
 ## 5. Backend Review
 
@@ -103,7 +119,9 @@ Inspect:
 - Unhandled errors.
 
 ### Database
-- Query correctness.
+- Query correctness and placement inside outbound persistence adapters.
+- Correct implementation of outbound ports.
+- Mapping between Prisma records and domain models.
 - Referential integrity.
 - Transaction safety.
 - Missing indexes.
@@ -119,7 +137,9 @@ Inspect:
 - Angular Signals usage.
 - Reactive Forms.
 - Routing and lazy loading.
-- API service design.
+- Inbound and outbound port design.
+- HTTP adapter design and API response mapping.
+- Feature provider and dependency-injection configuration.
 - HTTP interceptor behaviour.
 - Authentication handling.
 - Authorization assumptions.
@@ -132,7 +152,7 @@ Inspect:
 - Unnecessary subscriptions.
 - Unnecessary change detection work.
 
-Ensure that important business rules are not implemented only in the frontend.
+Ensure that important business rules are not implemented only in the frontend. Verify that pages and components do not bypass application use cases or call HttpClient directly.
 
 ## 7. Security Review
 
@@ -141,7 +161,7 @@ Check for:
 - Broken authentication.
 - Broken authorization.
 - IDOR vulnerabilities.
-- Missing organization-level isolation.
+- Missing organization-level isolation where an approved organization/tenant model exists.
 - SQL injection.
 - XSS.
 - CSRF.

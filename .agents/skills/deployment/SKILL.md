@@ -1,86 +1,85 @@
-
 ---
 name: deployment
-description: "Prepare, validate, configure, and deploy Residence Crystal to Linux servers using Nginx, systemd, PostgreSQL, and GitHub Actions. Use for staging, production releases, server configuration, or deployment troubleshooting."
+description: "Prepare, validate, configure, and deploy Residence Crystal through Vercel Services, PostgreSQL, and GitHub Actions. Use for preview or production releases, deployment configuration, and troubleshooting."
 ---
 
 # Deployment Skill
 
 ## 1. Objective
 
-Deploy Residence Crystal reliably and securely to Linux infrastructure.
+Deploy Residence Crystal reliably and securely through Vercel Services.
 
-Production architecture:
+The root `vercel.json` is the source of truth for service roots, build settings, entrypoints, output directories, and public routing. Preserve its two-service topology:
 
 Internet
    |
    v
-Nginx
+Vercel
    |
-   +---- /api/v1/* ----> Express backend
+   +---- /api/* ----> backend service ----> PostgreSQL
    |
-   +---- /* -----------> Angular static files
+   +---- /* --------> frontend service
 
-   |
-   v
-PostgreSQL
-
-The backend and PostgreSQL must not be directly exposed to the public internet.
+The backend and database must not be exposed through unintended public routes.
 
 ## 2. Deployment Principles
 
-- Use Linux.
-- Use Nginx as the reverse proxy.
-- Use systemd to manage the backend process.
-- Use PostgreSQL for persistent data.
-- Serve the Angular production build through Nginx.
-- Use HTTPS for public traffic.
-- Use environment-specific configuration.
-- Use GitHub Actions for automated validation.
-- Use controlled production deployment.
-
-Do not introduce Docker, Kubernetes, or additional orchestration infrastructure unless explicitly approved.
+- Use Vercel Services for frontend and backend deployment.
+- Use PostgreSQL through the approved managed database provider.
+- Use GitHub Actions for validation and controlled release workflows.
+- Use Vercel preview deployments to validate changes before production.
+- Keep development, preview, and production configuration separate.
+- Design backend code for the Vercel runtime; do not assume a permanently running server or shared in-memory state.
+- Do not introduce a VPS, Nginx, systemd, manual server administration, Docker, Kubernetes, or additional orchestration unless explicitly approved.
 
 ## 3. Initial Assessment
 
 Before deployment:
 
-1. Read root AGENTS.md.
-2. Read deployment architecture documentation.
-3. Inspect repository structure.
-4. Inspect Git status.
-5. Identify the target environment.
-6. Identify current application versions.
-7. Inspect required environment variables.
-8. Inspect existing infrastructure configuration.
-9. Inspect pending database migrations.
-10. Identify deployment dependencies.
+1. Read root AGENTS.md and deployment documentation.
+2. Inspect repository structure and Git status.
+3. Inspect `vercel.json` and confirm both service definitions and top-level rewrites.
+4. Identify the target Vercel project and environment.
+5. Inspect required environment variables for each service.
+6. Verify the PostgreSQL provider, connection configuration, and access restrictions.
+7. Inspect pending database migrations.
+8. Review the latest CI and Vercel build status.
+9. Identify deployment dependencies and compatibility risks.
 
-Distinguish between development, staging and production.
+Distinguish development, preview, and production environments. Never assume production is disposable.
 
-Never assume that a server is disposable.
+## 4. Vercel Service Configuration
 
-## 4. Production Prerequisites
+Preserve the configuration in the root `vercel.json` unless an approved change is required.
 
-Verify:
+### Backend Service
 
-- Supported Linux distribution.
-- Node.js runtime compatibility.
-- npm availability.
-- PostgreSQL availability.
-- Nginx installation.
-- systemd availability.
-- DNS configuration.
-- Firewall configuration.
-- HTTPS certificate.
-- Database credentials.
-- Application environment variables.
-- Sufficient disk space.
-- Backup availability.
+- Root directory: `backend`.
+- Framework: `express`.
+- Entrypoint: `src/app.ts`.
+- Ensure the configured entrypoint exports the Express application in the form supported by the Vercel runtime.
+- Keep local development startup separate from the deployment entrypoint where necessary.
+- Do not depend on a long-running process, local persistent files, or in-memory state shared across requests or instances.
 
-Use a dedicated non-root operating-system user for application execution.
+### Frontend Service
 
-Do not run the Express application as root.
+- Root directory: `frontend`.
+- Framework: `angular`.
+- Build command: `npm run build`.
+- Output directory: `dist/frontend/browser`.
+- Preserve the SPA rewrite to `/index.html` so Angular client-side routes resolve correctly.
+- Do not include backend secrets in frontend build-time configuration or generated assets.
+
+### Public Routing
+
+The top-level rewrites must preserve:
+
+- `/api/(.*)` routed to the backend service.
+- `/(.*)` routed to the frontend service.
+
+Backend routes must retain the `/api/v1/` prefix. Verify that API paths are not captured by the frontend SPA rewrite and that unknown frontend routes resolve through Angular routing.
+
+Do not duplicate or contradict the root routing configuration in service-level settings.
 
 ## 5. Build Preparation
 
@@ -88,304 +87,201 @@ Before deployment, verify:
 
 ### Frontend
 - Dependencies install from lockfiles.
-- TypeScript checks pass.
-- ESLint passes.
-- Production build succeeds.
-- Production API configuration is correct.
-- No secrets are included in the generated assets.
+- TypeScript checks and linting pass.
+- Unit tests pass.
+- Production build succeeds with the configured command and output directory.
+- API requests use the intended same-origin `/api/v1/` path.
+- No secrets are included in generated assets.
 
 ### Backend
 - Dependencies install from lockfiles.
-- TypeScript compilation succeeds.
-- ESLint passes.
-- Automated tests pass.
-- Production build succeeds.
+- TypeScript compilation and linting pass.
+- Unit and integration tests pass.
+- Production build succeeds where a build step is configured.
 - Environment validation succeeds.
-- Health endpoint works.
+- The Express entrypoint is compatible with the Vercel runtime.
+- Health checks do not expose secrets or internal infrastructure details.
 
 ### Database
 - Prisma schema is valid.
 - Migration history is consistent.
 - Pending migrations are reviewed.
-- Backup and restoration procedures are available.
+- Backup and restoration capabilities are verified.
 
 Do not deploy a build with known critical security or business-integrity failures.
 
 ## 6. Environment Configuration
 
-Keep production secrets outside source control.
+Configure secrets and environment-specific values through Vercel environment variables or the approved database provider. Keep values scoped to the appropriate service and environment.
 
-Use protected environment configuration for:
+Typical backend variables include:
 
-- DATABASE_URL.
-- SESSION_SECRET.
-- NODE_ENV.
-- PORT.
-- APP_TIMEZONE.
-- DEFAULT_CURRENCY.
-- FRONTEND_URL.
+- `DATABASE_URL`.
+- `SESSION_SECRET`.
+- `NODE_ENV`.
+- `APP_TIMEZONE`.
+- `DEFAULT_CURRENCY`.
 - Other required integration credentials.
 
-Ensure correct file permissions.
+Use only the variables actually required by the implementation. Never expose backend secrets to Angular or commit `.env` files.
 
-Never expose backend environment variables to Angular.
-
-Never commit .env files.
+Use secure, HTTP-only cookies and same-origin API requests where possible. Configure CORS only when cross-origin access is explicitly required, with narrowly restricted origins. Verify production cookie, CSRF, and trusted-origin settings against the deployed domain.
 
 ## 7. Database Deployment
 
-Before production migration:
+Before a production migration:
 
-1. Confirm the correct database.
-2. Confirm backup availability.
-3. Review pending migrations.
-4. Inspect generated SQL.
-5. Identify destructive operations.
-6. Evaluate compatibility with the running application.
-7. Obtain approval when required.
+1. Confirm the target database and environment.
+2. Confirm backup availability and restoration procedures.
+3. Review pending migrations and generated SQL.
+4. Identify destructive or compatibility-impacting operations.
+5. Verify compatibility with the currently deployed application and the release being prepared.
+6. Obtain required approval.
 
-Use:
+Use `prisma migrate status` to inspect migration state and `prisma migrate deploy` in a controlled, authorized migration step.
 
-```bash
-npx prisma migrate status
-npx prisma migrate deploy
-```
+Run production migrations separately from Vercel application startup and request handling. Do not rely on a frontend or backend service instance to execute migrations. Never use `prisma migrate dev` or `prisma migrate reset` against production. Never automatically resolve failed migrations without investigation.
 
-Run migrations as a controlled release step.
+Use the database provider's supported connection and pooling configuration for application runtime traffic. Use the appropriate direct migration connection when required by the provider and Prisma configuration. Do not expose database credentials to the frontend.
 
-Never use:
+## 8. Runtime and Persistence
 
-```bash
-npx prisma migrate reset
-```
+Treat deployed backend instances as stateless and potentially short-lived.
 
-against production.
+- Do not store sessions, locks, booking state, or other shared application state only in process memory.
+- Do not rely on the local filesystem for persistent uploads or business records.
+- Do not assume one request will be handled by the same instance as another request.
+- Reuse database clients safely where supported by the runtime, while respecting provider connection limits.
+- Use transactions for business operations that require atomicity.
+- Ensure request handlers can complete within the limits of the configured Vercel runtime.
+- Do not run long-lived workers or background loops inside request-serving processes.
 
-Never apply unreviewed destructive migrations.
+If scheduled jobs, durable queues, object storage, or external monitoring become necessary, propose an appropriate managed service and obtain approval before introducing it.
 
-## 8. Backend Deployment
-
-Build the backend for production.
-
-Deploy the compiled application to a controlled release directory.
-
-Use systemd for process management.
-
-The service must:
-
-- Run under a dedicated user.
-- Use production environment variables.
-- Restart on unexpected failures.
-- Support graceful shutdown.
-- Log useful operational information.
-- Bind to localhost or a trusted internal interface.
-
-Implement health endpoints.
-
-Example conceptual health endpoint:
-
-GET /api/v1/health
-
-Return service status without exposing secrets or internal infrastructure details.
-
-## 9. Frontend Deployment
-
-Build Angular in production mode.
-
-Deploy generated static assets to the configured Nginx document root.
-
-Configure Nginx to:
-
-- Serve static files.
-- Support Angular client-side routing.
-- Route /api/v1/ requests to Express.
-- Apply appropriate security headers.
-- Set appropriate request size limits.
-- Avoid exposing backend files.
-- Avoid exposing configuration secrets.
-
-Do not expose source maps publicly unless explicitly intended and appropriately controlled.
-
-## 10. Nginx and HTTPS
-
-Configure Nginx as the public entry point.
-
-Requirements:
-
-- HTTPS.
-- HTTP-to-HTTPS redirection.
-- Appropriate TLS configuration.
-- Secure HTTP headers.
-- Reverse proxy to backend.
-- Static frontend delivery.
-- Correct proxy headers.
-- Appropriate request timeouts.
-- Appropriate upload limits.
-
-Use secure cookies in production.
-
-Do not configure wildcard credentialed CORS.
-
-If frontend and backend share the same public origin, prefer same-origin API requests to simplify CORS and CSRF configuration.
-
-HTTP may be used internally between Nginx and Express on a trusted localhost interface.
-
-## 11. GitHub Actions
+## 9. GitHub Actions and Release Controls
 
 Use GitHub Actions to automate:
 
 1. Checkout.
-2. Dependency installation.
+2. Dependency installation from lockfiles.
 3. Type checking.
-4. Linting.
-5. Unit tests.
-6. Integration tests.
-7. Production builds.
-8. Dependency scanning.
-9. Required security checks.
-10. Deployment preparation.
+4. Linting and formatting verification.
+5. Backend and frontend tests.
+6. Production builds.
+7. Dependency and security scanning.
+8. E2E tests in an appropriate integration environment.
 
-Production deployment must only proceed after required CI checks succeed.
+Production deployment must only proceed after required CI checks succeed. Use protected environments and least-privilege permissions for release and migration jobs. Never expose deployment or database credentials in workflow logs.
 
-Use protected GitHub environments and deployment approvals.
+Vercel preview deployments should be used to verify the deployed services, rewrites, authentication, and critical workflows before production promotion.
 
-Use least-privilege GitHub Actions permissions.
-
-Never expose deployment credentials in workflow logs.
-
-## 12. Release Procedure
+## 10. Release Procedure
 
 Follow this sequence:
 
-1. Identify release version.
-2. Verify Git commit.
-3. Verify CI status.
-4. Prepare release artifacts.
-5. Verify production backup.
-6. Put the application into maintenance mode if required.
-7. Apply approved database migrations.
-8. Deploy backend.
-9. Deploy frontend.
-10. Restart or reload affected services.
-11. Run health checks.
-12. Run critical smoke tests.
-13. Verify application logs.
-14. Confirm release status.
-15. Remove maintenance mode if used.
+1. Identify the release commit and target environment.
+2. Verify required CI checks.
+3. Inspect the Vercel preview deployment where applicable.
+4. Verify environment variables and database connectivity.
+5. Review pending migrations and confirm backup availability.
+6. Obtain required production and migration approvals.
+7. Execute approved migrations through the controlled migration procedure, when required.
+8. Deploy or promote the frontend and backend services through Vercel.
+9. Verify service routing and health endpoints.
+10. Run critical smoke tests for authentication and business workflows.
+11. Inspect Vercel logs and database health.
+12. Confirm release status and record outstanding issues.
 
-Plan deployment ordering around application/database compatibility.
+Order schema and application changes to preserve compatibility during deployment. Prefer backward-compatible migrations and avoid downtime where practical.
 
-Avoid downtime where practical.
+## 11. Backup and Recovery
 
-## 13. Backup and Recovery
+Use the PostgreSQL provider's backup and recovery capabilities.
 
-Implement:
-
-- Automated PostgreSQL backups.
-- Appropriate backup retention.
+Verify:
+- Automated backup availability.
+- Appropriate retention.
 - Restricted backup access.
-- Off-server backup storage.
 - Backup integrity verification.
 - Periodic restoration tests.
 
-Document:
-- Backup schedule.
-- Backup destination.
-- Retention policy.
-- Restoration commands.
-- Recovery procedures.
+Document the backup schedule, retention policy, restoration procedure, and recovery limitations. A backup that has never been restored and verified must not be treated as a proven recovery mechanism.
 
-A backup that has never been restored and verified must not be treated as a proven recovery mechanism.
-
-## 14. Monitoring and Troubleshooting
+## 12. Monitoring and Troubleshooting
 
 Inspect:
+- Vercel deployment and service build status.
+- Vercel runtime and request logs.
+- API health endpoints.
+- Frontend and backend routing.
+- PostgreSQL availability and connection limits.
+- Authentication and session behaviour.
+- Runtime errors, latency, and failed requests.
 
-- systemd service status.
-- Application logs.
-- Nginx access logs.
-- Nginx error logs.
-- PostgreSQL availability.
-- Disk usage.
-- Memory usage.
-- CPU usage.
-- Application health endpoints.
+Use structured application logs. Never expose secrets, session tokens, guest identification data, or sensitive financial information in diagnostic output. Identify root causes before applying fixes.
 
-Use structured logs.
-
-Never expose sensitive information in diagnostic output.
-
-Identify root causes before applying fixes.
-
-## 15. Rollback Strategy
+## 13. Rollback Strategy
 
 Before deployment, identify:
-
-- Previous frontend release.
-- Previous backend release.
+- Previous successful Vercel deployment for each service.
+- Release commit and build identifiers.
 - Current database migration state.
-- Compatibility between application versions.
+- Compatibility between the previous application version and current schema.
 - Data migration implications.
 
-Prefer application rollback when the database remains backward compatible.
+Use Vercel's supported deployment rollback or promotion mechanism for application releases when appropriate. Prefer application rollback only when the database remains backward compatible.
 
-Database rollback must not be assumed to be automatically safe.
+Database rollback must not be assumed to be automatically safe. Use a separately designed recovery strategy for irreversible schema or data changes. Never blindly restore an old backup over a newer production database. Obtain explicit approval before rollback operations that can cause data loss.
 
-For irreversible schema or data changes, use an explicitly designed recovery strategy.
-
-Never blindly restore an old database backup over a newer production database.
-
-Obtain explicit approval before performing production rollback operations that can cause data loss.
-
-## 16. Deployment Approval Gates
+## 14. Deployment Approval Gates
 
 Explicit approval is required before:
 
-- Production deployment.
+- Production deployment or promotion.
 - Destructive database migrations.
 - Database restoration.
 - Production data deletion.
-- Firewall changes affecting access.
-- Major infrastructure changes.
+- Changes to production domains, service routing, or security configuration.
+- Introducing new paid services or major infrastructure changes.
 - Credential rotation that may interrupt services.
 
-The agent may inspect, plan, build, test and prepare deployment artifacts without assuming permission to perform production operations.
+The agent may inspect, plan, build, test, and prepare deployment changes without assuming permission to perform production operations.
 
-## 17. Deployment Report
+## 15. Deployment Report
 
 Produce:
 
 # Deployment Report
 
 ## 1. Environment
-Development, staging or production.
+Development, preview, or production.
 
 ## 2. Release Information
-Version, commit and build identifiers.
+Version, commit, and Vercel deployment identifiers.
 
 ## 3. Changes
-Frontend, backend and database changes.
+Frontend, backend, database, and routing changes.
 
 ## 4. Pre-deployment Checks
-Builds, tests, security and backup verification.
+Builds, tests, security checks, and backup verification.
 
 ## 5. Deployment Operations
-Commands and actions performed.
+Vercel service deployments, promotions, and migration actions performed.
 
 ## 6. Health Checks
-Application, API, Nginx and database status.
+Frontend, backend, API routing, and database status.
 
 ## 7. Smoke Tests
 Critical workflows tested.
 
 ## 8. Rollback Readiness
-Previous version and recovery strategy.
+Previous deployment and database recovery strategy.
 
 ## 9. Outstanding Issues
-Warnings, failures and follow-up work.
+Warnings, failures, and follow-up work.
 
-## 18. Final Principle
+## 16. Final Principle
 
-Production data and availability are more important than deployment speed.
+Production data, security, and availability are more important than deployment speed.
 
 Never perform an irreversible production operation without explicit authorization.

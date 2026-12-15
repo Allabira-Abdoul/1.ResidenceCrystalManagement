@@ -1,7 +1,6 @@
-
 ---
 name: implement-feature
-description: "Implement Residence Crystal business features end-to-end across Angular, Express.js, PostgreSQL, API contracts, automated tests, and documentation. Use whenever implementing a new feature or modifying an existing business workflow."
+description: "Implement Residence Crystal business features end-to-end across per-module Hexagonal Architecture in Angular and Express.js, PostgreSQL, API contracts, automated tests, and documentation. Use whenever implementing a new feature or modifying an existing business workflow."
 ---
 
 # Implement Feature Skill
@@ -14,8 +13,8 @@ The implementation must cover the necessary layers:
 
 - Database.
 - Backend domain and application logic.
-- Backend API.
-- Frontend API integration.
+- Backend HTTP adapters and API.
+- Frontend HTTP adapter integration.
 - Frontend user interface.
 - Automated tests.
 - Documentation.
@@ -75,35 +74,33 @@ Ask the user one focused clarification question when an unresolved requirement m
 Before writing code, determine:
 
 ### Database
-- New entities.
-- Existing entities affected.
-- New relationships.
-- Required constraints.
-- Required indexes.
-- Migration implications.
-- Data migration requirements.
+- New entities and affected existing entities.
+- Relationships, constraints, and indexes.
+- Data migration and compatibility requirements.
+- The business module that owns the affected domain data.
+- Whether the change crosses module boundaries.
 
 ### Backend
-- Modules affected.
-- New services.
-- New repository methods.
-- New API endpoints.
-- Validation schemas.
-- Authorization policies.
-- Transaction boundaries.
+- Business modules affected.
+- Domain entities, value objects, and invariants.
+- Application use cases and inbound/outbound port contracts.
+- Inbound HTTP adapters, routes, and controllers.
+- Outbound persistence or external-service adapters.
+- Module composition and dependency-injection changes.
+- Validation schemas, authorization policies, and transaction boundaries.
 
 ### Frontend
-- New routes.
-- New components.
-- New forms.
-- API services.
-- State management.
-- Reusable UI components.
-- Loading and error states.
+- Feature modules and their domain/application responsibilities.
+- Inbound ports and application use cases.
+- Pages and components acting as inbound presentation adapters.
+- Outbound ports and HTTP adapters.
+- Feature provider and dependency-injection changes.
+- Routes, forms, and UI state management.
+- Loading, empty, and error states.
 
 ### Testing
-- Unit tests.
-- Integration tests.
+- Domain and use-case unit tests.
+- Adapter and integration tests.
 - API tests.
 - Frontend tests.
 - E2E tests.
@@ -116,19 +113,18 @@ Prepare an incremental implementation plan.
 A typical plan:
 
 1. Confirm requirements.
-2. Define database changes.
-3. Define API contracts.
-4. Implement backend domain logic.
-5. Implement backend persistence.
-6. Implement backend endpoints.
-7. Add backend tests.
-8. Implement frontend API services.
-9. Implement frontend components and forms.
-10. Add frontend tests.
-11. Add E2E tests.
-12. Update documentation.
-13. Execute quality checks.
-14. Review changes.
+2. Define database changes and API contracts.
+3. Implement backend domain rules and application use cases.
+4. Define backend ports and implement inbound/outbound adapters.
+5. Compose backend dependencies and expose required HTTP endpoints.
+6. Add backend domain, use-case, and adapter tests.
+7. Implement frontend domain/application logic and ports.
+8. Implement frontend presentation and HTTP adapters; connect them through feature providers.
+9. Add frontend domain, use-case, adapter, and component tests.
+10. Add E2E tests.
+11. Update documentation.
+12. Execute quality checks.
+13. Review changes.
 
 For complex features, present the plan and obtain approval before proceeding.
 
@@ -147,7 +143,7 @@ When database changes are necessary:
 - Add required constraints.
 - Add appropriate indexes.
 - Consider transaction boundaries.
-- Validate organizational ownership.
+- Validate ownership and tenant boundaries where they exist in the approved data model.
 - Test migration behaviour.
 
 Follow the database-migration skill.
@@ -156,61 +152,57 @@ Never introduce destructive schema changes without explicit approval.
 
 ## 7. Backend Implementation
 
-Follow modular and layered architecture.
+Follow per-module Hexagonal Architecture.
 
-Implement:
+Implement within the affected business module:
 
-### Domain and Application Logic
-- Business rules.
-- Use cases.
-- State transitions.
-- Validation of business invariants.
-- Cross-module orchestration.
+### Domain
+- Business entities, value objects, and invariants.
+- Framework-independent state transitions and domain rules.
 
-### Persistence
-- Repository methods.
-- Prisma operations.
-- Transactions.
-- Database constraints.
+### Application
+- Focused use cases that implement application workflows.
+- Inbound ports exposing module capabilities.
+- Outbound ports defining required persistence or external services.
+- Cross-module orchestration through explicitly exposed application contracts.
 
-### API
-- Routes.
-- Controllers.
-- Request schemas.
-- Authorization middleware.
-- Standardized responses.
-- Error handling.
-- OpenAPI documentation.
+### Adapters
+- Inbound HTTP adapters: routes and controllers that validate/translate requests and map application results to HTTP responses.
+- Outbound adapters: Prisma persistence and external-service implementations of outbound ports.
+- Mapping between persistence/API representations and domain/application types where necessary.
 
-Keep business logic outside controllers.
+### Composition
+- Register port implementations through the module composition entry point and dependency injection.
+- Keep Express and Prisma dependencies inside the appropriate adapters.
+- Keep controllers free of business logic and keep application/domain code independent of Express and Prisma.
+- Never access another module's internal persistence implementation directly.
 
-Never trust frontend validation.
-
-Ensure organization-level data access restrictions.
+Never trust frontend validation. The backend remains authoritative for business rules, authorization, and data integrity.
 
 ## 8. Frontend Implementation
 
-Use Angular standalone components.
+Use Angular standalone components and per-feature Hexagonal Architecture.
 
-Implement:
+Implement within the affected feature:
 
-- Feature routes.
-- Components.
-- Typed API services.
-- Reactive Forms.
-- Signals where appropriate.
-- Loading states.
-- Empty states.
-- Error states.
-- Success feedback.
-- Responsive layouts.
-- Accessible controls.
+### Domain and Application
+- Framework-independent domain models and types.
+- Focused application use cases.
+- Inbound ports exposing feature operations to the UI.
+- Outbound ports defining API or external capabilities required by the feature.
 
-Use shared components when they genuinely improve consistency.
+### Adapters
+- Inbound presentation adapters: pages and components that invoke application capabilities through inbound ports.
+- Outbound HTTP adapters: typed Angular HttpClient implementations of outbound ports.
+- Translate API responses into application/domain types where necessary.
 
-Do not create unnecessary generic abstractions.
+### Composition and UI
+- Bind ports to adapters through feature-level providers and Angular dependency injection.
+- Keep feature routing lazy-loaded where appropriate.
+- Use Reactive Forms, Signals, loading/empty/error states, success feedback, responsive layouts, and accessible controls as appropriate.
+- Do not call HttpClient directly from pages or components.
 
-Never implement authoritative financial calculations or reservation conflict decisions only in the frontend.
+Use shared components when they genuinely improve consistency. Do not create unnecessary generic abstractions. Never implement authoritative financial calculations or reservation conflict decisions only in the frontend.
 
 ## 9. Business Rule Validation
 
@@ -240,7 +232,7 @@ Before considering a feature complete, check whether it affects the following in
 ### Security Features
 - Authentication.
 - Authorization.
-- Organization-level isolation.
+- Organization-level isolation where an approved organization/tenant model exists.
 - Input validation.
 - Audit logging where necessary.
 
@@ -253,7 +245,7 @@ Write tests alongside implementation.
 ### Backend Unit Tests
 Test:
 - Business calculations.
-- Service logic.
+- Application use cases.
 - Validation.
 - State transitions.
 - Error handling.
@@ -307,7 +299,7 @@ Ensure the backend is the final authority for all security-sensitive decisions.
 Maintain:
 
 - Strict TypeScript.
-- Clear module boundaries.
+- Clear module boundaries and Hexagonal Architecture dependency direction.
 - Consistent naming.
 - Small, focused functions.
 - Reusable code where justified.
@@ -385,10 +377,10 @@ User stories and acceptance criteria addressed.
 Schema changes, migrations and constraints.
 
 ## 4. Backend Changes
-Modules, services, repositories and API endpoints.
+Affected modules, domain/application logic, ports, adapters, composition, and API endpoints.
 
 ## 5. Frontend Changes
-Routes, components, forms and API services.
+Feature domain/application logic, ports, presentation/HTTP adapters, providers, routes, and forms.
 
 ## 6. Security
 Authentication, authorization and data protection.

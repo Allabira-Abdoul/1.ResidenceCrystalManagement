@@ -1,4 +1,3 @@
-
 ---
 name: database-migration
 description: "Design, create, validate, review, and safely apply PostgreSQL schema changes using Prisma Migrate. Use whenever database models, constraints, indexes, or relationships need modification."
@@ -29,11 +28,12 @@ Before changing the database:
 2. Read database-related rules.
 3. Inspect prisma/schema.prisma.
 4. Inspect existing migration history.
-5. Inspect relevant backend repositories.
+5. Inspect the affected modules, outbound ports and persistence adapters.
 6. Inspect existing database constraints and indexes.
 7. Inspect dependent application modules.
 8. Check Git status.
-9. Determine whether the database is development, testing, staging or production.
+9. Confirm Prisma access is confined to outbound persistence adapters and identify affected module boundaries.
+10. Determine whether the database is development, testing, staging or production.
 
 Never assume the database is empty.
 
@@ -52,6 +52,9 @@ Before designing a migration, identify:
 - Whether indexes are necessary.
 - Whether existing API contracts are affected.
 - Whether existing application code remains compatible.
+- Which module owns the affected domain data.
+- Which outbound ports and persistence adapters must change.
+- Whether a schema change crosses module boundaries.
 
 Identify data migration requirements separately from schema migration requirements.
 
@@ -72,7 +75,7 @@ Prefer UUID identifiers for externally exposed business records unless an establ
 ### Relationships
 Define explicit Prisma relations and corresponding PostgreSQL foreign keys.
 
-Choose deletion policies deliberately.
+Choose deletion policies deliberately. Keep database access behind the owning module's outbound persistence adapters; other modules must not query another module's tables through Prisma directly. Keep persistence models and domain models appropriately separated.
 
 ### Constraints
 Use:
@@ -143,11 +146,9 @@ Preserve:
 
 Do not make payment records cascade-delete with reservations.
 
-### Organizations
+### Organization and Tenant Boundaries
 
-All organization-owned records must have an appropriate organization relationship.
-
-Consider database-level safeguards against cross-organization references.
+Apply organization relationships and cross-organization safeguards when the approved data model includes organizations or multi-tenancy. Do not introduce organization ownership columns or tenant isolation assumptions into the MVP schema without an approved requirement. When multi-tenancy is implemented, enforce ownership consistently in application use cases and, where appropriate, database constraints.
 
 ## 6. Migration Creation
 
@@ -160,6 +161,7 @@ Before generating a migration:
 5. Identify destructive operations.
 6. Verify indexes and constraints.
 7. Evaluate existing-data compatibility.
+8. Identify the affected module ports and persistence adapters, and verify their compatibility with the new schema.
 
 Use a descriptive migration name.
 
@@ -281,7 +283,7 @@ npx prisma migrate status
 npx prisma migrate deploy
 ```
 
-Production migrations must be executed through a controlled release procedure.
+Production migrations must be executed as a controlled release operation using the production database configuration and an explicitly authorized migration runner, such as a protected CI release job. Do not run migrations automatically from application startup, request handlers, or Vercel service instances. Keep migration execution separate from frontend/backend runtime deployment.
 
 Never use `prisma migrate dev` against production.
 
